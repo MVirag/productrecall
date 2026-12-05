@@ -772,12 +772,11 @@ async function viewScanResult(code) {
   } else {
     // No match is never an all-clear: the unstated sticker (question mark), not a tick.
     body = h('div', { class: 'sticker sev-unstated', role: 'status' },
-      h('div', { class: 'die' }, icon('unstated')),
-      h('div', { class: 'sticker-text' },
-        h('p', { class: 'verdict' }, t('resultNoneTitle')),
-        h('p', {}, cov.recalls
-          ? t('resultNoneBody').replace('{total}', cov.recalls).replace('{withEan}', cov.withEan)
-          : t('resultNoneEmpty'))));
+      h('div', { class: 'band band-roomy' }, icon('unstated', { md: true }),
+        h('span', { class: 'band-text' }, t('resultNoneTitle'))),
+      h('p', { class: 'sticker-note' }, cov.recalls
+        ? t('resultNoneBody').replace('{total}', cov.recalls).replace('{withEan}', cov.withEan)
+        : t('resultNoneEmpty')));
   }
 
   m.replaceChildren(

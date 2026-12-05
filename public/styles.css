@@ -1,5 +1,5 @@
 /* Tilbagekald Alert: the food-inspection door sticker.
-   Every recall is a framed sticker with a die-cut round badge holding its level's shape.
+   Every recall is a framed sticker with a verdict band on top, holding its level shape and wording.
    Text >= 4.5:1, control edges, focus rings and badge glyphs >= 3:1 in both themes (test/contrast.test.js). */
 :root {
   /* ground and structure: a mint-tinted neutral, never plain gray */
