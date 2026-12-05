@@ -164,22 +164,44 @@ function setTitle(text) {
   document.title = text ? `${text} · ${t('appName')}` : t('appName');
 }
 
-// Detail screen: the recall as a door sticker, a die-cut badge holding the level's shape plus the verdict.
-// A note under the verdict says who is especially at risk, when the notice names them.
+// The icon says what to do: a trash can to discard, exchange arrows to return (or discard), an info mark to read the notice.
+function actionIcon(action) {
+  const name = { discard: 'trash', return_or_discard: 'exchange' }[action?.kind] || 'info';
+  return icon(name);
+}
+
+// A level's verdict as a full-width band: shape icon plus the Danish words, filled by level.
+function band(s, seal = null) {
+  const text = s.severityText;
+  // The seal shows its words only when the verdict is short enough to share the line; otherwise it is icon-only
+  // (the words stay in the page for screen readers).
+  return h('div', { class: `band${text.length <= 18 ? ' band-roomy' : ''}` },
+    icon(s.severity.level, { md: true }), h('span', { class: 'band-text' }, text), seal);
+}
+
+// Detail screen: the recall as a door sticker. A note under the band says who is especially at risk,
+// when the notice names them.
 function sevSticker(s, note = null) {
-  const lvl = s.severity.level;
-  return h('div', { class: `sticker sev-${lvl}` },
-    h('div', { class: 'die' }, icon(lvl)),
-    h('div', { class: 'sticker-text' },
-      h('p', { class: 'verdict' }, s.severityText),
-      note ? h('p', { class: 'sticker-note' }, icon('users'), h('span', {}, note)) : null));
+  return h('div', { class: `sticker sev-${s.severity.level}` },
+    band(s),
+    note ? h('p', { class: 'sticker-note' }, icon('users'), h('span', {}, note)) : null);
+}
+
+// The product photo, or a placeholder when the recall has none (or it will not load).
+function photo(r, width = 240) {
+  const box = h('div', { class: 'photo' });
+  const empty = () => { box.classList.add('photo-empty'); box.replaceChildren(icon('package')); };
+  if (!r.image) { empty(); return box; }
+  box.append(h('img', {
+    src: thumbSrc(r.image, width), alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: empty,
+  }));
+  return box;
 }
 
 function badgeFor(s, d) {
   const mine = (text) => h('span', { class: 'badge badge-mine' }, icon('target'), text);
   if (s.mine) return mine(`${t('yourStore')}${s.viaGroup ? ` (${t('viaGroup')})` : ''}`);
   if (d.words.length) return mine(`${t('watchHit')}: ${d.words.join(', ')}`);
-  if (s.nationwide) return h('span', { class: 'badge' }, t('nationwide'));
   return null;
 }
 
@@ -210,26 +232,26 @@ function card(r) {
   const s = summarize(r, settings, settings.lang);
   const d = decide(r, settings);
   const lvl = s.severity.level;
-  const badge = badgeFor(s, d);
+  // A recall from the reader's store gets the black seal in the band; a watch-word hit stays a badge in the body.
+  const seal = s.mine ? h('span', { class: 'seal' }, icon('target'), h('span', { class: 'seal-text' }, t('yourStore'))) : null;
+  const badge = s.mine ? null : badgeFor(s, d);
   const meta = [s.size, s.dates].filter(Boolean).join(' · ');
   return h('li', {},
-    h('a', { class: `card sev-${lvl}${d.highlight ? ' card-mine' : ''}${r.image ? ' has-photo' : ''}`, href: `#/recall/${encodeURIComponent(r.id)}` },
-      h('div', { class: 'die' }, icon(lvl)),
-      h('div', { class: 'card-content' },
-        h('p', { class: 'verdict' }, s.severityText),
-        h('h2', { class: 'product' }, s.product),
-        reasonTags(r, s),
-        meta ? h('p', { class: 'facts-line' }, meta) : null,
-        h('p', { class: 'card-action' }, icon('done'), s.action),
-        badge ? h('div', { class: 'card-tags' }, badge) : null),
-      // The feed asks for a small copy of the photo; if it will not load, the card simply has no photo.
-      r.image ? h('img', {
-        class: 'thumb', src: thumbSrc(r.image), alt: '', width: 64, height: 64, loading: 'lazy', referrerpolicy: 'no-referrer',
-        onerror: (e) => { e.target.closest('.card').classList.remove('has-photo'); e.target.remove(); },
-      }) : null,
-      h('div', { class: 'card-meta' },
-        h('span', { class: 'store' }, s.store),
-        h('time', { datetime: r.published }, fmtDate(r.published)))));
+    h('a', { class: `card sev-${lvl}`, href: `#/recall/${encodeURIComponent(r.id)}` },
+      band(s, seal),
+      h('div', { class: 'card-body' },
+        // What product is it? The name and the picture come first.
+        h('div', { class: 'card-top' },
+          h('div', { class: 'card-main' },
+            h('h2', { class: 'product' }, s.product),
+            meta ? h('p', { class: 'facts-line' }, meta) : null,
+            reasonTags(r, s),
+            badge ? h('div', { class: 'card-tags' }, badge) : null),
+          photo(r)),
+        h('p', { class: 'card-action' }, actionIcon(r.action), s.action),
+        h('div', { class: 'card-meta' },
+          h('span', { class: 'store' }, icon('pin'), s.store),
+          h('time', { datetime: r.published }, fmtDate(r.published))))));
 }
 
 async function viewFeed() {
@@ -376,11 +398,9 @@ async function viewRecall(id, via, reuse = false) {
     flagged ? [productList(myProducts), h('details', { class: 'more' }, h('summary', {}, `${t('otherProducts')} (${otherProducts.length})`), productList(otherProducts))]
       : productList(products)) : null;
 
-  const thumb = r.image ? h('a', { class: 'thumb-link', href: r.image, target: '_blank', rel: 'noopener', 'aria-label': `${t('productImage')}: ${s.product}` },
-    h('img', {
-      class: 'thumb thumb-lg', src: thumbSrc(r.image, 240), alt: '', width: 96, height: 96, loading: 'lazy', referrerpolicy: 'no-referrer',
-      onerror: (e) => { const head = e.target.closest('.detail-head'); head?.classList.remove('has-photo'); e.target.closest('.thumb-link').remove(); },
-    })) : null;
+  const thumb = r.image
+    ? h('a', { class: 'thumb-link', href: r.image, target: '_blank', rel: 'noopener', 'aria-label': `${t('productImage')}: ${s.product}` }, photo(r))
+    : photo(r);
 
   const whereSold = uniqueStores(tx.stores);
   // Everything the facts list already says, plus the notice's own text, behind one disclosure.
@@ -399,13 +419,13 @@ async function viewRecall(id, via, reuse = false) {
     shareMsg,
     h('article', { class: 'detail' },
       sevSticker(s, s.severity.vulnerableMentioned ? vulnerableText(settings.lang) : null),
-      quoteBox,
-      h('div', { class: `detail-head${thumb ? ' has-photo' : ''}` },
-        thumb,
+      h('div', { class: 'detail-head' },
         h('div', { class: 'detail-title' },
           badgeFor(s, d),
           h('h1', {}, tx.title),
-          h('p', { class: 'muted small' }, `${t('published')} ${fmtDate(r.published)}`, r.updated ? ` · ${r.updated}` : ''))),
+          h('p', { class: 'muted small' }, `${t('published')} ${fmtDate(r.published)}`, r.updated ? ` · ${r.updated}` : '')),
+        thumb),
+      quoteBox,
       settings.lang === 'en' && r.en ? h('p', { class: 'muted small' },
         showOriginal.has(r.id) ? 'Showing the original Danish text. ' : 'Machine-translated from Danish. ',
         h('button', { type: 'button', class: 'linkbtn', onclick: () => {
@@ -414,7 +434,7 @@ async function viewRecall(id, via, reuse = false) {
         } }, showOriginal.has(r.id) ? 'Show English' : 'Show original')) : null,
       settings.lang === 'en' && !r.en ? h('p', { class: 'muted small' }, 'English translation not ready yet – showing the Danish notice.') : null,
       h('ul', { class: 'facts' },
-        factRow('done', s.action, t('whatToDo')),
+        factRow(r.action?.kind === 'discard' ? 'trash' : r.action?.kind === 'return_or_discard' ? 'exchange' : 'info', s.action, t('whatToDo')),
         factRow('tag', s.reason, t('why')),
         factRow('pin', s.store, t('whereSold'))),
       unsure.length ? h('p', { class: 'muted small' }, `${t('unsure')}: ${unsure.join(', ')}.`) : null,
@@ -752,12 +772,11 @@ async function viewScanResult(code) {
   } else {
     // No match is never an all-clear: the unstated sticker (question mark), not a tick.
     body = h('div', { class: 'sticker sev-unstated', role: 'status' },
-      h('div', { class: 'die' }, icon('unstated')),
-      h('div', { class: 'sticker-text' },
-        h('p', { class: 'verdict' }, t('resultNoneTitle')),
-        h('p', {}, cov.recalls
-          ? t('resultNoneBody').replace('{total}', cov.recalls).replace('{withEan}', cov.withEan)
-          : t('resultNoneEmpty'))));
+      h('div', { class: 'band band-roomy' }, icon('unstated', { md: true }),
+        h('span', { class: 'band-text' }, t('resultNoneTitle'))),
+      h('p', { class: 'sticker-note' }, cov.recalls
+        ? t('resultNoneBody').replace('{total}', cov.recalls).replace('{withEan}', cov.withEan)
+        : t('resultNoneEmpty')));
   }
 
   m.replaceChildren(
